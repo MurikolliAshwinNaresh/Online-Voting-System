@@ -1,3 +1,5 @@
+// W:\Capstone\project\frontend\src\services\digilockerApi.js
+// --- NEW VERSION ---
 import api from './api';
 
 // Verify Digilocker credentials
@@ -17,6 +19,7 @@ export const verifyFace = async (faceImage, isRegistration = false) => {
     const response = await api.post('/auth/face/verify', {
       faceImage,
       isRegistration
+      // We are NO LONGER sending a descriptor
     });
     console.log('Face API response:', response.data);
     return response.data;

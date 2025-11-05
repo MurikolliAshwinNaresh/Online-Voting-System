@@ -1,18 +1,21 @@
+// W:\Capstone\project\controllers\authController.js
+// --- FINAL, CORRECTED VERSION ---
+
 const User = require('../models/User');
 const OTP = require('../models/OTP');
 const Digilocker = require('../models/Digilocker');
 const FaceVerification = require('../models/FaceVerification');
 const emailService = require('../services/emailService');
+const digilockerService = require('../services/digilockerService'); // <-- Import Digilocker
+// const faceApiService = require('../services/faceApiService'); // <-- REMOVED
 const { generateToken, generateRefreshToken } = require('../utils/jwtUtils');
 const { generateSecureOTP } = require('../utils/otpUtils');
-const crypto = require('crypto');
-const axios = require('axios');
+const axios = require('axios'); // <-- Keep for Digilocker fallback
 
 // Register new user
 const register = async (req, res) => {
   try {
     const { email, password, firstName, lastName } = req.body;
-
     // Check if user already exists
     const existingUser = await User.findOne({ email });
     if (existingUser) {
@@ -21,7 +24,6 @@ const register = async (req, res) => {
         message: 'User already exists with this email address'
       });
     }
-
     // Create new user
     const user = new User({
       email,
@@ -31,9 +33,7 @@ const register = async (req, res) => {
       ipAddress: req.ip,
       userAgent: req.get('User-Agent')
     });
-
     await user.save();
-
     // Generate and send OTP for email verification
     const otp = generateSecureOTP();
     const otpDoc = new OTP({
@@ -43,10 +43,8 @@ const register = async (req, res) => {
       ipAddress: req.ip,
       userAgent: req.get('User-Agent')
     });
-
     await otpDoc.save();
     await emailService.sendOTP(email, otp, 'registration', firstName);
-
     res.status(201).json({
       status: 'success',
       message: 'User registered successfully. Please check your email for verification code.',
@@ -56,7 +54,6 @@ const register = async (req, res) => {
         requiresVerification: true
       }
     });
-
   } catch (error) {
     console.error('Registration error:', error);
     res.status(500).json({
@@ -70,17 +67,14 @@ const register = async (req, res) => {
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
-
     // Find user and include password for verification
     const user = await User.findOne({ email }).select('+password');
-
     if (!user) {
       return res.status(401).json({
         status: 'error',
         message: 'Invalid email or password'
       });
     }
-
     // Check if account is locked
     if (user.isLocked) {
       return res.status(423).json({
@@ -88,10 +82,8 @@ const login = async (req, res) => {
         message: 'Account temporarily locked due to too many failed login attempts. Please try again later.'
       });
     }
-
     // Verify password
     const isPasswordMatch = await user.comparePassword(password);
-
     if (!isPasswordMatch) {
       await user.incLoginAttempts();
       return res.status(401).json({
@@ -99,7 +91,6 @@ const login = async (req, res) => {
         message: 'Invalid email or password'
       });
     }
-
     // Check if user is verified
     if (!user.isVerified) {
       // Generate and send OTP
@@ -111,20 +102,16 @@ const login = async (req, res) => {
         ipAddress: req.ip,
         userAgent: req.get('User-Agent')
       });
-
       await otpDoc.save();
       await emailService.sendOTP(email, otp, 'registration', user.firstName);
-
       return res.status(403).json({
         status: 'error',
         message: 'Email not verified. Verification code sent to your email.',
         requiresVerification: true
       });
     }
-
     // Reset login attempts on successful login
     await user.resetLoginAttempts();
-
     // If 2FA is enabled, send OTP instead of token
     if (user.twoFactorEnabled) {
       const otp = generateSecureOTP();
@@ -135,10 +122,8 @@ const login = async (req, res) => {
         ipAddress: req.ip,
         userAgent: req.get('User-Agent')
       });
-
       await otpDoc.save();
       await emailService.sendOTP(email, otp, 'login', user.firstName);
-
       return res.status(200).json({
         status: 'success',
         message: 'Login code sent to your email address.',
@@ -146,17 +131,14 @@ const login = async (req, res) => {
         email: user.email
       });
     }
-
     // Generate tokens
     const token = generateToken({ id: user._id, email: user.email });
     const refreshToken = generateRefreshToken({ id: user._id });
-
     // Update user login info
     user.lastLogin = new Date();
     user.ipAddress = req.ip;
     user.userAgent = req.get('User-Agent');
     await user.save();
-
     res.status(200).json({
       status: 'success',
       message: 'Login successful',
@@ -174,7 +156,6 @@ const login = async (req, res) => {
         refreshToken
       }
     });
-
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({
@@ -188,7 +169,6 @@ const login = async (req, res) => {
 const requestOTP = async (req, res) => {
   try {
     const { email, type } = req.body;
-
     // Check if user exists
     const user = await User.findOne({ email });
     if (!user && type !== 'registration') {
@@ -197,10 +177,8 @@ const requestOTP = async (req, res) => {
         message: 'User not found'
       });
     }
-
     // Delete any existing OTPs for this email and type
     await OTP.deleteMany({ email, type });
-
     // Generate new OTP
     const otp = generateSecureOTP();
     const otpDoc = new OTP({
@@ -210,10 +188,8 @@ const requestOTP = async (req, res) => {
       ipAddress: req.ip,
       userAgent: req.get('User-Agent')
     });
-
     await otpDoc.save();
     await emailService.sendOTP(email, otp, type, user?.firstName);
-
     res.status(200).json({
       status: 'success',
       message: `OTP sent to ${email}`,
@@ -223,7 +199,6 @@ const requestOTP = async (req, res) => {
         expiresIn: process.env.OTP_EXPIRE_MINUTES || 10
       }
     });
-
   } catch (error) {
     console.error('OTP request error:', error);
     res.status(500).json({
@@ -237,20 +212,16 @@ const requestOTP = async (req, res) => {
 const verifyOTP = async (req, res) => {
   try {
     const { email, otp, type = 'login' } = req.body;
-
     // Find valid OTP
     const otpDoc = await OTP.findValidOTP(email, otp, type);
-
     if (!otpDoc) {
       return res.status(400).json({
         status: 'error',
         message: 'Invalid or expired OTP'
       });
     }
-
     // Mark OTP as verified
     await otpDoc.verify();
-
     // Find user
     const user = await User.findOne({ email });
     
@@ -260,7 +231,6 @@ const verifyOTP = async (req, res) => {
         message: 'User not found'
       });
     }
-
     // Handle different OTP types
     switch (type) {
       case 'registration':
@@ -273,21 +243,17 @@ const verifyOTP = async (req, res) => {
           status: 'success',
           message: 'Email verified successfully. You can now log in.'
         });
-
       case 'login':
         // Generate tokens for successful 2FA login
         const token = generateToken({ id: user._id, email: user.email });
         const refreshToken = generateRefreshToken({ id: user._id });
-
         // Update user login info
         user.lastLogin = new Date();
         user.ipAddress = req.ip;
         user.userAgent = req.get('User-Agent');
         await user.save();
-
         // Clean up used OTP
         await OTP.deleteOne({ _id: otpDoc._id });
-
         return res.status(200).json({
           status: 'success',
           message: 'Login successful',
@@ -305,7 +271,6 @@ const verifyOTP = async (req, res) => {
             refreshToken
           }
         });
-
       case 'password_reset':
         // Generate temporary token for password reset
         const resetToken = generateToken({ id: user._id, email: user.email, type: 'reset' }, '15m');
@@ -317,14 +282,12 @@ const verifyOTP = async (req, res) => {
             resetToken
           }
         });
-
       default:
         return res.status(400).json({
           status: 'error',
           message: 'Invalid OTP type'
         });
     }
-
   } catch (error) {
     console.error('OTP verification error:', error);
     res.status(500).json({
@@ -375,7 +338,7 @@ const logout = async (req, res) => {
   }
 };
 
-// Digilocker verification
+// --- UPDATED Digilocker Verification ---
 const verifyDigilocker = async (req, res) => {
   try {
     const {
@@ -389,7 +352,6 @@ const verifyDigilocker = async (req, res) => {
       documentType,
       documentNumber
     } = req.body;
-
     const userId = req.user.id;
 
     // Check if user already has Digilocker verification
@@ -415,15 +377,16 @@ const verifyDigilocker = async (req, res) => {
       });
     }
 
-    // Real Digilocker API verification
-    const isValidToken = await verifyDigilockerToken(digilockerToken, aadhaarNumber);
+    // --- USE THE DIGILOCKER SERVICE ---
+    const verificationResult = await digilockerService.verifyToken(digilockerToken, aadhaarNumber);
     
-    if (!isValidToken) {
+    if (!verificationResult.verified) {
       return res.status(400).json({
         status: 'error',
-        message: 'Digilocker verification failed. Please check your token and Aadhaar number.'
+        message: verificationResult.error || 'Digilocker verification failed. Please check your token and Aadhaar number.'
       });
     }
+    // --- END SERVICE CALL ---
 
     // Create or update Digilocker record
     let digilockerRecord;
@@ -464,69 +427,64 @@ const verifyDigilocker = async (req, res) => {
       });
       await digilockerRecord.save();
     }
-
     // Mark as verified
     await digilockerRecord.markAsVerified();
-
     // Update user verification status
     await User.findByIdAndUpdate(userId, {
       digilockerVerified: true
     });
-
     res.status(200).json({
       status: 'success',
       message: 'Digilocker verification completed successfully',
       data: {
         verified: true,
         fullName: digilockerRecord.fullName,
-        documentType: digilockerRecord.documentType,
-        registered: true,
-        verified: true
+        documentType: digilockerRecord.documentType
       }
     });
-
   } catch (error) {
     console.error('Digilocker verification error:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Digilocker verification failed. Please try again.'
+      message: error.message || 'Digilocker verification failed. Please try again.'
     });
   }
 };
 
-// Face verification
+
+// --- NEW Face verification logic ---
+// This function calculates the Euclidean distance between two descriptor arrays
+const getFaceDistance = (desc1, desc2) => {
+  let distance = 0;
+  for (let i = 0; i < desc1.length; i++) {
+    const diff = desc1[i] - desc2[i];
+    distance += diff * diff;
+  }
+  return Math.sqrt(distance);
+};
+
 const verifyFace = async (req, res) => {
   try {
-    const { faceImage, isRegistration = false } = req.body;
+    // Get new payload from frontend
+    const { faceImage, isRegistration, descriptorArray } = req.body;
     const userId = req.user.id;
-
-    if (!faceImage) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Face image is required'
-      });
-    }
-
-    console.log(`Face ${isRegistration ? 'registration' : 'verification'} request for user:`, userId);
-
-    // Check if user has existing face verification
+    
     let faceRecord = await FaceVerification.findOne({ user: userId });
 
     if (isRegistration) {
-      // Register new face template
-      console.log('Generating face template for registration...');
-      const faceTemplate = await generateFaceTemplate(faceImage);
+      // --- REGISTRATION ---
+      console.log('Registering new face template...');
+      
+      // Store the descriptor array (as a string) and the original image
+      const faceTemplate = JSON.stringify(descriptorArray);
       
       if (faceRecord) {
         // Update existing record
         faceRecord.faceTemplate = faceTemplate;
-        faceRecord.originalImage = faceImage;
+        faceRecord.originalImage = faceImage; // The base64 image
         faceRecord.ipAddress = req.ip;
         faceRecord.userAgent = req.get('User-Agent');
-        faceRecord.isVerified = true;
-        faceRecord.verificationDate = new Date();
-        faceRecord.confidenceScore = 95;
-        await faceRecord.save();
+        await faceRecord.markAsVerified(100); // Mark as verified with 100 confidence
         console.log('Updated existing face record');
       } else {
         // Create new record
@@ -534,34 +492,24 @@ const verifyFace = async (req, res) => {
           user: userId,
           faceTemplate,
           originalImage: faceImage,
-          isVerified: true,
-          verificationDate: new Date(),
-          confidenceScore: 95,
           ipAddress: req.ip,
           userAgent: req.get('User-Agent')
         });
-        await faceRecord.save();
+        await faceRecord.markAsVerified(100); // Mark as verified with 100 confidence
         console.log('Created new face record');
       }
-
-      // Update user verification status
-      await User.findByIdAndUpdate(userId, {
-        faceVerified: true
-      });
-      console.log('Updated user faceVerified status to true');
-
+      
+      // Update user model
+      await User.findByIdAndUpdate(userId, { faceVerified: true });
+      
       return res.status(200).json({
         status: 'success',
         message: 'Face template registered successfully',
-        data: {
-          registered: true,
-          verified: true,
-          userId: userId
-        }
+        data: { registered: true, verified: true, userId: userId }
       });
     }
 
-    // Verify face against stored template
+    // --- VERIFICATION (LOGIN) ---
     if (!faceRecord || !faceRecord.faceTemplate) {
       return res.status(400).json({
         status: 'error',
@@ -569,7 +517,6 @@ const verifyFace = async (req, res) => {
       });
     }
 
-    // Check if account is locked
     if (faceRecord.isCurrentlyLocked) {
       return res.status(423).json({
         status: 'error',
@@ -577,41 +524,42 @@ const verifyFace = async (req, res) => {
       });
     }
 
-    console.log('Comparing faces for verification...');
-    // Compare faces
-    const comparisonResult = await compareFaces(faceImage, faceRecord.faceTemplate);
+    console.log('Comparing face descriptors...');
     
-    if (comparisonResult.match && comparisonResult.confidence >= 80) {
-      // Successful verification
-      await faceRecord.markAsVerified(comparisonResult.confidence);
-      
-      // Update user verification status
-      await User.findByIdAndUpdate(userId, {
-        faceVerified: true
-      });
+    // Parse the stored descriptor string back into an array
+    const storedDescriptor = JSON.parse(faceRecord.faceTemplate);
+    
+    // Compare the two arrays using simple math
+    const distance = getFaceDistance(storedDescriptor, descriptorArray);
+    const confidence = (1 - distance) * 100;
+    
+    // 0.6 is the standard threshold for face-api.js
+    const isMatch = distance < 0.6; 
 
+    if (isMatch) {
+      await faceRecord.markAsVerified(confidence);
+      await User.findByIdAndUpdate(userId, { faceVerified: true });
+      
       console.log('Face verification successful');
       return res.status(200).json({
         status: 'success',
         message: 'Face verification successful',
         data: {
           verified: true,
-          confidence: comparisonResult.confidence,
-          verificationDate: faceRecord.verificationDate,
+          confidence: confidence,
           userId: userId
         }
       });
     } else {
       // Failed verification
       await faceRecord.incrementAttempts();
-      
       console.log('Face verification failed');
       return res.status(400).json({
         status: 'error',
         message: 'Face verification failed. Please try again.',
         data: {
           verified: false,
-          confidence: comparisonResult.confidence,
+          confidence: confidence,
           attemptsRemaining: Math.max(0, 5 - faceRecord.verificationAttempts)
         }
       });
@@ -621,77 +569,14 @@ const verifyFace = async (req, res) => {
     console.error('Face verification error:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Face verification failed. Please try again.'
+      message: error.message || 'Face verification failed. Please try again.'
     });
   }
 };
+// --- End of new face logic ---
 
-// Real Digilocker API integration
-const verifyDigilockerToken = async (token, aadhaarNumber) => {
-  try {
-    // Real Digilocker API endpoint
-    const digilockerApiUrl = process.env.DIGILOCKER_API_URL || 'https://api.digitallocker.gov.in';
-    const apiKey = process.env.DIGILOCKER_API_KEY;
-    
-    if (!apiKey) {
-      throw new Error('Digilocker API key not configured');
-    }
 
-    const response = await axios.post(`${digilockerApiUrl}/verify`, {
-      token: token,
-      aadhaar: aadhaarNumber
-    }, {
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      timeout: 10000 // 10 second timeout
-    });
-
-    return response.data.verified === true;
-  } catch (error) {
-    console.error('Digilocker verification error:', error);
-    // For development, allow verification if API is not available
-    if (process.env.NODE_ENV === 'development') {
-      console.warn('Development mode: Allowing Digilocker verification without API');
-      return token && aadhaarNumber && aadhaarNumber.length === 12;
-    }
-    return false;
-  }
-};
-
-// Real face template generation using face-api.js
-const generateFaceTemplate = async (faceImageBase64) => {
-  try {
-    // Mock face template generation - create deterministic hash from image
-    const hash = crypto.createHash('sha256').update(faceImageBase64).digest('hex');
-    const template = `face_template_${hash.substring(0, 32)}`;
-    console.log('Generated mock face template successfully');
-    return template;
-  } catch (error) {
-    console.error('Face template generation error:', error);
-    throw error;
-  }
-};
-
-// Real face comparison using face-api.js
-const compareFaces = async (newImageBase64, storedTemplate) => {
-  try {
-    // Mock face comparison - generate template from new image and compare
-    const newHash = crypto.createHash('sha256').update(newImageBase64).digest('hex');
-    const newTemplate = `face_template_${newHash.substring(0, 32)}`;
-    
-    // For mock purposes, always return successful match if image is provided
-    const match = newImageBase64 && storedTemplate;
-    const confidence = match ? 95 : 0;
-    
-    console.log('Mock face comparison completed:', { match, confidence });
-    return { match, confidence };
-  } catch (error) {
-    console.error('Face comparison error:', error);
-    return { match: false, confidence: 0 };
-  }
-};
+// --- REMOVED MOCK FUNCTIONS ---
 
 module.exports = {
   register,
@@ -700,6 +585,6 @@ module.exports = {
   verifyOTP,
   getProfile,
   logout,
-  verifyDigilocker,
-  verifyFace
+  verifyDigilocker, // Now uses the service
+  verifyFace       // Now uses frontend descriptors
 };

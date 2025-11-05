@@ -1,3 +1,6 @@
+// W:\Capstone\project\middleware\validation.js
+// --- FINAL, CORRECTED VERSION ---
+
 const { body, validationResult } = require('express-validator');
 
 // Validation rules
@@ -123,26 +126,27 @@ const digilockerValidation = [
 ];
 
 const faceVerificationValidation = [
+  // isRegistration is always required
+  body('isRegistration')
+    .isBoolean()
+    .withMessage('isRegistration must be a boolean'),
+  
+  // faceImage is ONLY required if isRegistration is true
   body('faceImage')
+    .if(body('isRegistration').equals('true'))
     .notEmpty()
-    .withMessage('Face image is required')
+    .withMessage('Face image is required for registration')
     .custom((value) => {
       if (!value.startsWith('data:image/')) {
         throw new Error('Face image must be a valid image');
       }
-      
-      // Check image size (max 5MB)
-      const sizeInBytes = (value.length * 3) / 4;
-      if (sizeInBytes > 5 * 1024 * 1024) {
-        throw new Error('Face image must be less than 5MB');
-      }
-      
       return true;
     }),
-  body('isRegistration')
-    .optional()
-    .isBoolean()
-    .withMessage('isRegistration must be a boolean')
+  
+  // descriptorArray is ALWAYS required
+  body('descriptorArray')
+    .isArray({ min: 128, max: 128 })
+    .withMessage('Face descriptor must be an array of 128 numbers.')
 ];
 
 // Validation result handler
@@ -155,7 +159,7 @@ const handleValidationErrors = (req, res, next) => {
       errors: errors.array().map(error => ({
         field: error.path,
         message: error.msg,
-        value: error.value
+        value: 'REDACTED' // Don't send back large image or array data
       }))
     });
   }

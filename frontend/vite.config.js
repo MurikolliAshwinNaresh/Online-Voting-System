@@ -13,7 +13,6 @@ export default defineConfig({
         secure: false,
       }
     },
-    // Set allowedHosts to true to allow access from any host
     allowedHosts: true
   }
 })

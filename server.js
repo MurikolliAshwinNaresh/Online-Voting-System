@@ -1,3 +1,6 @@
+// W:\Capstone\project\server.js
+// --- NEW, SIMPLIFIED VERSION ---
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -5,6 +8,7 @@ const rateLimit = require('express-rate-limit');
 require('dotenv').config();
 
 const connectDB = require('./config/database');
+// const faceApiService = require('./services/faceApiService'); // <-- REMOVED
 const authRoutes = require('./routes/auth');
 const voteRoutes = require('./routes/vote');
 const adminRoutes = require('./routes/admin');
@@ -14,7 +18,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Connect to MongoDB
-connectDB();
+connectDB(); // <-- Back to the simple connection
 
 // Security middleware
 app.use(helmet());
@@ -33,7 +37,6 @@ const limiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-
 app.use(limiter);
 
 // Body parsing middleware
@@ -65,6 +68,7 @@ app.use('*', (req, res) => {
   });
 });
 
+// Start the server
 app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
   console.log(`📧 Email service configured: ${process.env.EMAIL_HOST}`);

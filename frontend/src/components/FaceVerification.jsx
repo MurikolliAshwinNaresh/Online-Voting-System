@@ -1,3 +1,6 @@
+// W:\Capstone\project\frontend\src\components\FaceVerification.jsx
+// --- REVERTED TO ORIGINAL, SIMPLE VERSION ---
+
 import React, { useState, useRef, useEffect } from 'react';
 import digilockerApi from '../services/digilockerApi';
 
@@ -7,14 +10,13 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
   const [error, setError] = useState('');
   const [capturedImage, setCapturedImage] = useState(null);
   const [cameraActive, setCameraActive] = useState(false);
-  const [step, setStep] = useState(1); // 1: Instructions, 2: Camera, 3: Preview, 4: Processing
+  const [step, setStep] = useState(1);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
 
   useEffect(() => {
     return () => {
-      // Cleanup camera stream on unmount
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
       }
@@ -25,7 +27,6 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
     try {
       setError('');
       setLoading(true);
-      
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           width: { ideal: 640 },
@@ -33,13 +34,9 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
           facingMode: 'user'
         }
       });
-      
       streamRef.current = stream;
-      
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        
-        // Wait for video to load
         videoRef.current.onloadedmetadata = () => {
           videoRef.current.play();
           setCameraActive(true);
@@ -48,7 +45,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         };
       }
     } catch (err) {
-      setError('Unable to access camera. Please ensure camera permissions are granted and try again.');
+      setError('Unable to access camera. Please ensure camera permissions are granted.');
       console.error('Camera access error:', err);
       setLoading(false);
     }
@@ -70,20 +67,13 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
       setError('Camera not ready. Please try again.');
       return;
     }
-
     try {
       const canvas = canvasRef.current;
       const video = videoRef.current;
       const context = canvas.getContext('2d');
-
-      // Set canvas dimensions to match video
       canvas.width = video.videoWidth || 640;
       canvas.height = video.videoHeight || 480;
-      
-      // Draw the current video frame to canvas
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      
-      // Convert to base64 image
       const imageData = canvas.toDataURL('image/jpeg', 0.8);
       setCapturedImage(imageData);
       stopCamera();
@@ -104,50 +94,36 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
       setError('Please capture an image first');
       return;
     }
-
     setLoading(true);
     setStep(4);
     setError('');
 
     try {
       if (isRegistration) {
-        setProcessingStep('Analyzing facial features...');
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        
-        setProcessingStep('Creating face template...');
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        
         setProcessingStep('Registering face in database...');
+        // Just send the base64 image, like we originally planned
         const result = await digilockerApi.verifyFace(capturedImage, true);
-        
         setProcessingStep('Registration complete!');
         await new Promise(resolve => setTimeout(resolve, 500));
-        
         onSuccess({
           ...result,
           message: 'Face registered successfully! You can now use face login.'
         });
       } else {
-        setProcessingStep('Analyzing captured image...');
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        
-        setProcessingStep('Comparing with registered face...');
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        
         setProcessingStep('Verifying identity...');
+        // Just send the base64 image for comparison
         const result = await digilockerApi.verifyFace(capturedImage, false);
-        
         if (result.data?.verified) {
           setProcessingStep('Login successful!');
           await new Promise(resolve => setTimeout(resolve, 500));
           onSuccess(result);
         } else {
-          throw new Error('Face verification failed. Please try again.');
+          throw new Error(result.message || 'Face verification failed. Please try again.');
         }
       }
     } catch (err) {
       setError(err.message);
-      setStep(3); // Go back to preview step
+      setStep(3);
     } finally {
       setLoading(false);
       setProcessingStep('');
@@ -159,16 +135,19 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
     onCancel();
   };
 
+  // ... (The rest of your JSX from this file is perfect, no need to change it) ...
+  // ... (It's just the logic above that needs to be reverted) ...
+
+  // I am pasting the full JSX here just in case.
   return (
     <div className="modal-overlay">
       <div className="modal-content" style={{ maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto' }}>
         <div className="modal-header">
           <h2>👤 Face {isRegistration ? 'Registration' : 'Login'}</h2>
           <p>
-            {isRegistration 
+            {isRegistration
               ? 'Register your face for secure login access'
-              : 'Login using your registered face'
-            }
+              : 'Login using your registered face'}
           </p>
         </div>
 
@@ -181,9 +160,9 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         {/* Step 1: Instructions */}
         {step === 1 && (
           <div>
-            <div style={{ 
-              background: '#f0f8ff', 
-              padding: '24px', 
+            <div style={{
+              background: '#f0f8ff',
+              padding: '24px',
               borderRadius: '12px',
               marginBottom: '24px',
               textAlign: 'center'
@@ -210,9 +189,9 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
               <button type="button" className="modal-button secondary" onClick={handleCancel}>
                 Cancel
               </button>
-              <button 
-                type="button" 
-                className="modal-button primary" 
+              <button
+                type="button"
+                className="modal-button primary"
                 onClick={startCamera}
                 disabled={loading}
               >
@@ -232,7 +211,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         {/* Step 2: Camera View */}
         {step === 2 && cameraActive && (
           <div>
-            <div style={{ 
+            <div style={{
               position: 'relative',
               marginBottom: '24px',
               textAlign: 'center',
@@ -252,7 +231,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
                   display: 'block'
                 }}
               />
-              
+
               {/* Face outline guide */}
               <div style={{
                 position: 'absolute',
@@ -282,7 +261,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
               </div>
             </div>
 
-            <div style={{ 
+            <div style={{
               textAlign: 'center',
               marginBottom: '24px',
               color: '#4a5568'
@@ -294,9 +273,9 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
               <button type="button" className="modal-button secondary" onClick={handleCancel}>
                 Cancel
               </button>
-              <button 
-                type="button" 
-                className="modal-button primary" 
+              <button
+                type="button"
+                className="modal-button primary"
                 onClick={captureImage}
                 style={{
                   background: 'linear-gradient(135deg, #48bb78 0%, #38a169 100%)'
@@ -311,7 +290,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         {/* Step 3: Image Preview */}
         {step === 3 && capturedImage && (
           <div>
-            <div style={{ 
+            <div style={{
               textAlign: 'center',
               marginBottom: '24px'
             }}>
@@ -338,10 +317,9 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
                 />
               </div>
               <p style={{ color: '#4a5568', maxWidth: '400px', margin: '0 auto' }}>
-                {isRegistration 
+                {isRegistration
                   ? 'This photo will be used to create your face template for future logins. Make sure your face is clearly visible.'
-                  : 'This photo will be compared with your registered face template for verification.'
-                }
+                  : 'This photo will be compared with your registered face template for verification.'}
               </p>
             </div>
 
@@ -383,16 +361,16 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         {/* Hidden canvas for image capture */}
         <canvas ref={canvasRef} style={{ display: 'none' }} />
 
-        <div style={{ 
-          marginTop: '20px', 
-          padding: '12px', 
-          background: '#f7fafc', 
-          borderRadius: '8px', 
-          fontSize: '12px', 
+        <div style={{
+          marginTop: '20px',
+          padding: '12px',
+          background: '#f7fafc',
+          borderRadius: '8px',
+          fontSize: '12px',
           color: '#718096',
           textAlign: 'center'
         }}>
-          <strong>🔒 Privacy Notice:</strong> Your facial data is encrypted and stored securely. 
+          <strong>🔒 Privacy Notice:</strong> Your facial data is encrypted and stored securely.
           We only use this information for authentication purposes and never share it with third parties.
         </div>
       </div>
