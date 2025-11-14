@@ -1,23 +1,21 @@
-// W:\Capstone\project\frontend\src\pages\DashboardPage.jsx
-// --- UPDATED VERSION ---
-
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import DigilockerVerification from '../components/DigilockerVerification';
 import FaceVerification from '../components/FaceVerification';
+import digilockerApi from '../services/digilockerApi';
 
 const DashboardPage = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  // --- Start: Added logic from RegisterPage ---
+  // --- Re-added logic for verification modals ---
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showDigilockerModal, setShowDigilockerModal] = useState(false);
   const [showFaceModal, setShowFaceModal] = useState(false);
   
-  // We get the verification status directly from the user object
+  // Get verification status from the user object
   const verificationSuccess = {
     digilocker: user?.digilockerVerified || false,
     face: user?.faceVerified || false
@@ -42,7 +40,7 @@ const DashboardPage = () => {
   const handleFaceCancel = () => {
     setShowFaceModal(false);
   };
-  // --- End: Added logic from RegisterPage ---
+  // --- End of re-added logic ---
 
   const handleLogout = async () => {
     try {
@@ -57,8 +55,9 @@ const DashboardPage = () => {
     return new Date(dateString).toLocaleString();
   };
 
+  // --- THIS IS THE UPDATED FUNCTION ---
   const handleVoteClick = () => {
-    navigate('/vote');
+    navigate('/elections'); // Changed from '/vote' to '/elections'
   };
 
   return (
@@ -110,10 +109,11 @@ const DashboardPage = () => {
             Welcome back, {user?.firstName}! 👋
           </h2>
 
-          {error && <div className="error-message">{error}</div>}
-          {success && <div className="success-message">{success}</div>}
+          {/* Show error/success messages */}
+          {error && <div className="error-message" style={{ marginBottom: '16px' }}>{error}</div>}
+          {success && <div className="success-message" style={{ marginBottom: '16px' }}>{success}</div>}
           
-          {/* --- START: Verification Section Moved Here --- */}
+          {/* --- START: VERIFICATION SECTION (RE-ADDED) --- */}
           {!verificationSuccess.digilocker || !verificationSuccess.face ? (
             <div style={{
               marginTop: '24px',
@@ -186,11 +186,11 @@ const DashboardPage = () => {
               </div>
             </div>
           ) : (
-            <div className="success-message" style={{ textAlign: 'center' }}>
+            <div className="success-message" style={{ textAlign: 'center', marginBottom: '24px' }}>
               <strong>Congratulations!</strong> You are fully verified and eligible to vote.
             </div>
           )}
-          {/* --- END: Verification Section --- */}
+          {/* --- END: VERIFICATION SECTION --- */}
 
 
           <div className="user-info" style={{ marginTop: '32px' }}>
@@ -212,7 +212,7 @@ const DashboardPage = () => {
               </div>
             </div>
             
-            {/* --- START: Show Verification Status --- */}
+            {/* --- START: Show Verification Status (RE-ADDED) --- */}
             <div className="info-card">
               <h3>Digilocker Status</h3>
               <div className="security-status">
@@ -238,7 +238,7 @@ const DashboardPage = () => {
         </div>
       </div>
 
-      {/* --- START: Modals --- */}
+      {/* --- START: Modals (RE-ADDED) --- */}
       {showDigilockerModal && (
         <DigilockerVerification
           onSuccess={handleDigilockerSuccess}
@@ -251,6 +251,7 @@ const DashboardPage = () => {
           isRegistration={true}
           onSuccess={handleFaceSuccess}
           onCancel={handleFaceCancel}
+          apiService={(faceImage, descriptor) => digilockerApi.registerFace(faceImage, descriptor)}
         />
       )}
       {/* --- END: Modals --- */}

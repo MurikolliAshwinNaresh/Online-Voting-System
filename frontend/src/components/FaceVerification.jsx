@@ -1,22 +1,40 @@
-// W:\Capstone\project\frontend\src\components\FaceVerification.jsx
-// --- REVERTED TO ORIGINAL, SIMPLE VERSION ---
-
 import React, { useState, useRef, useEffect } from 'react';
-import digilockerApi from '../services/digilockerApi';
+import useFaceApi from '../hooks/useFaceApi';
+import digilockerApi from '../services/digilockerApi'; // This is ok, but apiService prop is used
 
-const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
+// (FIX #1: Added apiService to the props)
+const FaceVerification = ({ onSuccess, onCancel, isRegistration = false, apiService }) => {
+  const { isReady, isLoading, error: faceApiError, getDescriptor } = useFaceApi();
   const [loading, setLoading] = useState(false);
   const [processingStep, setProcessingStep] = useState('');
   const [error, setError] = useState('');
   const [capturedImage, setCapturedImage] = useState(null);
   const [cameraActive, setCameraActive] = useState(false);
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(1); // 1: Instructions, 2: Camera, 3: Preview, 4: Processing
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
+  const imageRef = useRef(null); // This ref is now used
+
+  // --- (FIX #2) ---
+  // This new useEffect hook fixes the black screen.
+  // It waits for the video element to be ready (step 2)
+  // and THEN attaches the camera stream.
+  useEffect(() => {
+    if (cameraActive && step === 2 && videoRef.current && streamRef.current) {
+      console.log("Attaching video stream...");
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.onloadedmetadata = () => {
+        videoRef.current.play();
+        console.log("Video stream playing.");
+      };
+    }
+  }, [cameraActive, step, videoRef]);
+  // --- (END OF FIX #2) ---
 
   useEffect(() => {
     return () => {
+      // Cleanup camera stream on unmount
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
       }
@@ -27,6 +45,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
     try {
       setError('');
       setLoading(true);
+      
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           width: { ideal: 640 },
@@ -34,18 +53,19 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
           facingMode: 'user'
         }
       });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current.play();
-          setCameraActive(true);
-          setStep(2);
-          setLoading(false);
-        };
-      }
+      
+      streamRef.current = stream; // <-- Store the stream
+
+      // --- (FIX #3) ---
+      // We no longer attach the stream here.
+      // We just set the state to trigger the useEffect hook.
+      setCameraActive(true);
+      setStep(2);
+      setLoading(false);
+      // --- (END OF FIX #3) ---
+
     } catch (err) {
-      setError('Unable to access camera. Please ensure camera permissions are granted.');
+      setError('Unable to access camera. Please ensure camera permissions are granted and try again.');
       console.error('Camera access error:', err);
       setLoading(false);
     }
@@ -67,13 +87,20 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
       setError('Camera not ready. Please try again.');
       return;
     }
+
     try {
       const canvas = canvasRef.current;
       const video = videoRef.current;
       const context = canvas.getContext('2d');
+
+      // Set canvas dimensions to match video
       canvas.width = video.videoWidth || 640;
       canvas.height = video.videoHeight || 480;
+      
+      // Draw the current video frame to canvas
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      
+      // Convert to base64 image
       const imageData = canvas.toDataURL('image/jpeg', 0.8);
       setCapturedImage(imageData);
       stopCamera();
@@ -89,30 +116,58 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
     setStep(1);
   };
 
+  // --- (FIX #4: Updated handleVerification logic) ---
   const handleVerification = async () => {
     if (!capturedImage) {
       setError('Please capture an image first');
       return;
     }
+
+    if (!isReady) {
+      setError('Face recognition system is not ready. Please wait and try again.');
+      return;
+    }
+
+    if (!apiService) { // Check if the prop was passed
+      setError('API service is not configured. Contact support.');
+      return;
+    }
+
     setLoading(true);
     setStep(4);
     setError('');
 
     try {
+      // Use the imageRef.current <img> element for analysis
+      const imageElement = imageRef.current;
+      if (!imageElement) {
+        throw new Error('Image element not found. Please retake photo.');
+      }
+      
+      setProcessingStep('Analyzing facial features...');
+      const descriptorArray = await getDescriptor(imageElement);
+      
+      if (!descriptorArray) {
+        throw new Error('No face detected. Please retake photo in better lighting.');
+      }
+
       if (isRegistration) {
         setProcessingStep('Registering face in database...');
-        // Just send the base64 image, like we originally planned
-        const result = await digilockerApi.verifyFace(capturedImage, true);
+        // Use the apiService prop (which points to registerFace)
+        const result = await apiService(capturedImage, descriptorArray);
+        
         setProcessingStep('Registration complete!');
         await new Promise(resolve => setTimeout(resolve, 500));
+        
         onSuccess({
           ...result,
           message: 'Face registered successfully! You can now use face login.'
         });
       } else {
         setProcessingStep('Verifying identity...');
-        // Just send the base64 image for comparison
-        const result = await digilockerApi.verifyFace(capturedImage, false);
+        // Use the apiService prop (which points to loginWithFace)
+        const result = await apiService(descriptorArray);
+        
         if (result.data?.verified) {
           setProcessingStep('Login successful!');
           await new Promise(resolve => setTimeout(resolve, 500));
@@ -122,34 +177,54 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         }
       }
     } catch (err) {
+      console.error('Face verification error:', err);
       setError(err.message);
-      setStep(3);
+      setStep(3); // Go back to preview step
     } finally {
       setLoading(false);
       setProcessingStep('');
     }
   };
+  // --- (END OF FIX #4) ---
 
   const handleCancel = () => {
     stopCamera();
     onCancel();
   };
 
-  // ... (The rest of your JSX from this file is perfect, no need to change it) ...
-  // ... (It's just the logic above that needs to be reverted) ...
-
-  // I am pasting the full JSX here just in case.
   return (
     <div className="modal-overlay">
       <div className="modal-content" style={{ maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto' }}>
         <div className="modal-header">
           <h2>👤 Face {isRegistration ? 'Registration' : 'Login'}</h2>
           <p>
-            {isRegistration
+            {isRegistration 
               ? 'Register your face for secure login access'
-              : 'Login using your registered face'}
+              : 'Login using your registered face'
+            }
           </p>
         </div>
+
+        {/* Face API Loading Status */}
+        {isLoading && (
+          <div style={{ 
+            background: '#f0f8ff', 
+            padding: '16px', 
+            borderRadius: '8px',
+            marginBottom: '20px',
+            textAlign: 'center'
+          }}>
+            <div className="loading-spinner" style={{ margin: '0 auto 12px' }}></div>
+            <p style={{ color: '#2b6cb0', margin: 0 }}>Loading face recognition models...</p>
+          </div>
+        )}
+
+        {/* Display faceApiError OR other errors */}
+        {faceApiError && !error && (
+          <div className="error-message" style={{ marginBottom: '20px' }}>
+            {faceApiError}
+          </div>
+        )}
 
         {error && (
           <div className="error-message" style={{ marginBottom: '20px' }}>
@@ -160,9 +235,9 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         {/* Step 1: Instructions */}
         {step === 1 && (
           <div>
-            <div style={{
-              background: '#f0f8ff',
-              padding: '24px',
+            <div style={{ 
+              background: '#f0f8ff', 
+              padding: '24px', 
               borderRadius: '12px',
               marginBottom: '24px',
               textAlign: 'center'
@@ -189,17 +264,19 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
               <button type="button" className="modal-button secondary" onClick={handleCancel}>
                 Cancel
               </button>
-              <button
-                type="button"
-                className="modal-button primary"
+              <button 
+                type="button" 
+                className="modal-button primary" 
                 onClick={startCamera}
-                disabled={loading}
+                disabled={loading || !isReady}
               >
                 {loading ? (
                   <div className="button-loading">
                     <div className="button-spinner"></div>
                     Starting Camera...
                   </div>
+                ) : !isReady ? (
+                  'Loading Models...'
                 ) : (
                   '📷 Start Camera'
                 )}
@@ -209,9 +286,10 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         )}
 
         {/* Step 2: Camera View */}
-        {step === 2 && cameraActive && (
+        {/* --- (FIX #5: Removed cameraActive check) --- */}
+        {step === 2 && ( 
           <div>
-            <div style={{
+            <div style={{ 
               position: 'relative',
               marginBottom: '24px',
               textAlign: 'center',
@@ -220,7 +298,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
               overflow: 'hidden'
             }}>
               <video
-                ref={videoRef}
+                ref={videoRef} // <-- This ref is now correctly used by the useEffect
                 autoPlay
                 playsInline
                 muted
@@ -231,7 +309,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
                   display: 'block'
                 }}
               />
-
+              
               {/* Face outline guide */}
               <div style={{
                 position: 'absolute',
@@ -261,7 +339,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
               </div>
             </div>
 
-            <div style={{
+            <div style={{ 
               textAlign: 'center',
               marginBottom: '24px',
               color: '#4a5568'
@@ -273,9 +351,9 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
               <button type="button" className="modal-button secondary" onClick={handleCancel}>
                 Cancel
               </button>
-              <button
-                type="button"
-                className="modal-button primary"
+              <button 
+                type="button" 
+                className="modal-button primary" 
                 onClick={captureImage}
                 style={{
                   background: 'linear-gradient(135deg, #48bb78 0%, #38a169 100%)'
@@ -290,7 +368,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         {/* Step 3: Image Preview */}
         {step === 3 && capturedImage && (
           <div>
-            <div style={{
+            <div style={{ 
               textAlign: 'center',
               marginBottom: '24px'
             }}>
@@ -305,6 +383,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
                 marginBottom: '16px'
               }}>
                 <img
+                  ref={imageRef} // <-- This ref is correct
                   src={capturedImage}
                   alt="Captured face"
                   style={{
@@ -317,9 +396,10 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
                 />
               </div>
               <p style={{ color: '#4a5568', maxWidth: '400px', margin: '0 auto' }}>
-                {isRegistration
+                {isRegistration 
                   ? 'This photo will be used to create your face template for future logins. Make sure your face is clearly visible.'
-                  : 'This photo will be compared with your registered face template for verification.'}
+                  : 'This photo will be compared with your registered face template for verification.'
+                }
               </p>
             </div>
 
@@ -331,7 +411,7 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
                 type="button"
                 className="modal-button primary"
                 onClick={handleVerification}
-                disabled={loading}
+                disabled={loading || !isReady}
               >
                 {isRegistration ? '✅ Register Face' : '🔐 Verify & Login'}
               </button>
@@ -361,16 +441,16 @@ const FaceVerification = ({ onSuccess, onCancel, isRegistration = false }) => {
         {/* Hidden canvas for image capture */}
         <canvas ref={canvasRef} style={{ display: 'none' }} />
 
-        <div style={{
-          marginTop: '20px',
-          padding: '12px',
-          background: '#f7fafc',
-          borderRadius: '8px',
-          fontSize: '12px',
+        <div style={{ 
+          marginTop: '20px', 
+          padding: '12px', 
+          background: '#f7fafc', 
+          borderRadius: '8px', 
+          fontSize: '12px', 
           color: '#718096',
           textAlign: 'center'
         }}>
-          <strong>🔒 Privacy Notice:</strong> Your facial data is encrypted and stored securely.
+          <strong>🔒 Privacy Notice:</strong> Your facial data is encrypted and stored securely. 
           We only use this information for authentication purposes and never share it with third parties.
         </div>
       </div>

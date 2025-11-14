@@ -4,8 +4,13 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
+import ElectionListPage from './pages/ElectionListPage';
 import VotingPage from './pages/VotingPage';
 import AdminDashboard from './pages/AdminDashboard';
+import AdminElectionsPage from './pages/AdminElectionsPage';
+import ManageCandidatesPage from './pages/ManageCandidatesPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage'; // <-- ADD THIS
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import './App.css';
 
 // Protected Route Component
@@ -63,6 +68,22 @@ function App() {
               } 
             />
             <Route 
+          path="/forgot-password" 
+          element={
+            <PublicRoute>
+              <ForgotPasswordPage />
+            </PublicRoute>
+          } 
+        />
+              <Route 
+                path="/reset-password/:token" 
+                element={
+                  <PublicRoute>
+                    <ResetPasswordPage />
+                  </PublicRoute>
+                } 
+              />
+            <Route 
               path="/dashboard" 
               element={
                 <ProtectedRoute>
@@ -71,7 +92,15 @@ function App() {
               } 
             />
             <Route 
-              path="/vote" 
+              path="/elections" 
+              element={
+                <ProtectedRoute>
+                  <ElectionListPage />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/vote/:electionId" 
               element={
                 <ProtectedRoute>
                   <VotingPage />
@@ -83,6 +112,22 @@ function App() {
               element={
                 <ProtectedRoute>
                   <AdminDashboard />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/admin/elections" 
+              element={
+                <ProtectedRoute>
+                  <AdminElectionsPage />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/admin/elections/:electionId" 
+              element={
+                <ProtectedRoute>
+                  <ManageCandidatesPage />
                 </ProtectedRoute>
               } 
             />

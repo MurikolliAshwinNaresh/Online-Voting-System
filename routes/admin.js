@@ -1,60 +1,43 @@
+// W:\Capstone\project\routes\admin.js
 const express = require('express');
 const {
   getDashboardStats,
-  getCandidatesAdmin,
-  toggleCandidateStatus,
   getRecentActivity,
-  getVotingAnalytics
+  getVotingAnalytics,
+  getAllUsers,
+  deleteUser,
+  createElection,
+  getElections,
+  deleteElection,
+  addCandidate,
+  deleteCandidate,
+  getCandidatesAdmin
 } = require('../controllers/adminController');
 
 const { auth, authorize } = require('../middleware/auth');
-const rateLimit = require('express-rate-limit');
+// You should add validation for these new routes in middleware/validation.js
 
 const router = express.Router();
 
-// Rate limiting for admin endpoints
-const adminLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 admin requests per windowMs
-  message: {
-    status: 'error',
-    message: 'Too many admin requests. Please try again later.'
-  },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-// Apply authentication and admin authorization to all routes
+// Apply auth to all admin routes
 router.use(auth);
 router.use(authorize('admin'));
-router.use(adminLimiter);
 
-// Admin dashboard routes
+// --- Dashboard & User Routes ---
 router.get('/dashboard/stats', getDashboardStats);
-router.get('/candidates', getCandidatesAdmin);
-router.put('/candidates/:candidateId/toggle', toggleCandidateStatus);
 router.get('/activity/recent', getRecentActivity);
 router.get('/analytics', getVotingAnalytics);
+router.get('/users', getAllUsers);
+router.delete('/users/:id', deleteUser);
 
-// Health check for admin service
-router.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'success',
-    service: 'Admin Service',
-    timestamp: new Date().toISOString(),
-    user: {
-      id: req.user.id,
-      email: req.user.email,
-      role: req.user.role
-    },
-    endpoints: [
-      'GET /api/admin/dashboard/stats',
-      'GET /api/admin/candidates',
-      'PUT /api/admin/candidates/:id/toggle',
-      'GET /api/admin/activity/recent',
-      'GET /api/admin/analytics'
-    ]
-  });
-});
+// --- NEW ELECTION ROUTES ---
+router.post('/elections', createElection);   // Create a new election
+router.get('/elections', getElections);     // Get all elections
+router.delete('/elections/:id', deleteElection); // Delete an election
+
+// --- NEW CANDIDATE ROUTES ---
+router.post('/candidates', addCandidate);     // Add a new candidate
+router.get('/candidates', getCandidatesAdmin);   // Get candidates (now filterable)
+router.delete('/candidates/:id', deleteCandidate); // Delete a candidate
 
 module.exports = router;

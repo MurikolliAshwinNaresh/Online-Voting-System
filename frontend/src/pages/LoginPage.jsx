@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import OTPModal from '../components/OTPModal';
 import FaceVerification from '../components/FaceVerification';
+import digilockerApi from '../services/digilockerApi';
 
 const LoginPage = () => {
-  const { login } = useAuth();
+  // --- 1. GET THE NEW setAuthData FUNCTION ---
+  const { login, setAuthData } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: ''
@@ -16,6 +18,9 @@ const LoginPage = () => {
   const [showOTPModal, setShowOTPModal] = useState(false);
   const [otpEmail, setOtpEmail] = useState('');
   const [showFaceModal, setShowFaceModal] = useState(false);
+  
+  // --- 2. REMOVE THE showFaceEmailInput STATE ---
+  // (We don't need it anymore, the password field will always be visible)
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -23,7 +28,6 @@ const LoginPage = () => {
       ...prev,
       [name]: value
     }));
-    // Clear error when user starts typing
     if (error) setError('');
   };
 
@@ -42,7 +46,6 @@ const LoginPage = () => {
         setOtpEmail(formData.email);
         setShowOTPModal(true);
       }
-      // If login is successful without 2FA, the AuthContext will handle navigation
     } catch (err) {
       setError(err.message);
     } finally {
@@ -53,7 +56,6 @@ const LoginPage = () => {
   const handleOTPSuccess = () => {
     setShowOTPModal(false);
     setOtpEmail('');
-    // Navigation will be handled by AuthContext
   };
 
   const handleOTPCancel = () => {
@@ -62,15 +64,26 @@ const LoginPage = () => {
   };
 
   const handleFaceLoginClick = () => {
+    if (!formData.email) {
+      setError('Please enter your email address first to use face login.');
+      return;
+    }
+    setError('');
     setShowFaceModal(true);
   };
 
+  // --- 3. THIS IS THE BIG FIX ---
   const handleFaceSuccess = (result) => {
     setShowFaceModal(false);
     console.log('Face login successful:', result);
-    // The face verification should have logged the user in automatically
-    // The AuthContext will handle the navigation
+    
+    // Get the user data and tokens from the successful API call
+    const { user, token, refreshToken } = result.data;
+    
+    // Use our new function to manually log the user in
+    setAuthData(user, token, refreshToken);
   };
+  // --- END OF FIX ---
 
   const handleFaceCancel = () => {
     setShowFaceModal(false);
@@ -101,7 +114,7 @@ const LoginPage = () => {
               id="email"
               name="email"
               value={formData.email}
-              onChange={handleChange}
+              onChange={handleChange} // <-- 4. Use the simple handler
               className="form-input"
               placeholder="Enter your email"
               required
@@ -109,6 +122,7 @@ const LoginPage = () => {
             />
           </div>
 
+          {/* --- 5. PASSWORD FIELD IS NOW ALWAYS VISIBLE --- */}
           <div className="form-group">
             <label htmlFor="password">Password</label>
             <div className="password-input-container">
@@ -145,7 +159,7 @@ const LoginPage = () => {
                 Signing In...
               </div>
             ) : (
-              'Sign In'
+              'Sign In with Password' // <-- 6. Text is clearer
             )}
           </button>
         </form>
@@ -195,12 +209,11 @@ const LoginPage = () => {
             👤 Sign In with Face Recognition
           </button>
         </div>
+        <div className="auth-link" style={{ marginTop: '16px', textAlign: 'right' }}>
+      <Link to="/forgot-password">Forgot Password?</Link>
+    </div>
         <div className="auth-link">
           Don't have an account? <Link to="/register">Create Account</Link>
-        </div>
-
-        <div style={{ marginTop: '20px', padding: '16px', background: '#f0f4ff', borderRadius: '8px', fontSize: '14px', color: '#4a5568' }}>
-          <strong>🔒 Security Notice:</strong> This platform uses two-factor authentication (2FA) for enhanced security. After entering your credentials, you'll receive a verification code via email.
         </div>
       </div>
 
@@ -218,6 +231,8 @@ const LoginPage = () => {
           isRegistration={false}
           onSuccess={handleFaceSuccess}
           onCancel={handleFaceCancel}
+          // Pass the correct API function
+          apiService={(descriptor) => digilockerApi.loginWithFace(formData.email, descriptor)}
         />
       )}
     </div>

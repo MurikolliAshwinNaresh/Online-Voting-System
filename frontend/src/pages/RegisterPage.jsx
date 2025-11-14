@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import OTPModal from '../components/OTPModal';
-import DigilockerVerification from '../components/DigilockerVerification';
-import FaceVerification from '../components/FaceVerification';
+// Removed Digilocker and FaceVerification imports
 
 const RegisterPage = () => {
   const { register } = useAuth();
@@ -22,12 +21,8 @@ const RegisterPage = () => {
   const [passwordStrength, setPasswordStrength] = useState({ score: 0, feedback: '' });
   const [showOTPModal, setShowOTPModal] = useState(false);
   const [otpEmail, setOtpEmail] = useState('');
-  const [showDigilockerModal, setShowDigilockerModal] = useState(false);
-  const [showFaceModal, setShowFaceModal] = useState(false);
-  const [verificationSuccess, setVerificationSuccess] = useState({
-    digilocker: false,
-    face: false
-  });
+  
+  // Removed all states and handlers for Digilocker and Face Modals
 
   const calculatePasswordStrength = (password) => {
     let score = 0;
@@ -78,12 +73,10 @@ const RegisterPage = () => {
       [name]: value
     }));
 
-    // Calculate password strength for password field
     if (name === 'password') {
       setPasswordStrength(calculatePasswordStrength(value));
     }
 
-    // Clear messages when user starts typing
     if (error) setError('');
     if (success) setSuccess('');
   };
@@ -94,14 +87,12 @@ const RegisterPage = () => {
     setError('');
     setSuccess('');
 
-    // Validate passwords match
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match');
       setLoading(false);
       return;
     }
 
-    // Validate password strength
     if (passwordStrength.score < 3) {
       setError('Password is too weak. Please choose a stronger password.');
       setLoading(false);
@@ -146,36 +137,6 @@ const RegisterPage = () => {
     setOtpEmail('');
   };
 
-  const handleDigilockerClick = () => {
-    // Show instructions before opening modal
-    setSuccess('To get your Digilocker token: 1) Visit digilocker.gov.in 2) Login to your account 3) Go to "Issued Documents" 4) Click "Share" on any document 5) Copy the generated token');
-    setShowDigilockerModal(true);
-  };
-
-  const handleDigilockerSuccess = (result) => {
-    setShowDigilockerModal(false);
-    setVerificationSuccess(prev => ({ ...prev, digilocker: true }));
-    setSuccess('Digilocker verification completed successfully!');
-  };
-
-  const handleDigilockerCancel = () => {
-    setShowDigilockerModal(false);
-  };
-
-  const handleFaceClick = () => {
-    setShowFaceModal(true);
-  };
-
-  const handleFaceSuccess = (result) => {
-    setShowFaceModal(false);
-    setVerificationSuccess(prev => ({ ...prev, face: true }));
-    setSuccess('Face registration completed successfully!');
-  };
-
-  const handleFaceCancel = () => {
-    setShowFaceModal(false);
-  };
-
   const requirements = getPasswordRequirements(formData.password);
 
   return (
@@ -202,8 +163,8 @@ const RegisterPage = () => {
         )}
 
         <form onSubmit={handleSubmit} className="auth-form">
-          <div style={{ display: 'flex', gap: '16px' }}>
-            <div className="form-group" style={{ flex: 1 }}>
+          <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}> {/* <-- THIS IS THE FIX */}
+            <div className="form-group" style={{ flex: 1, minWidth: '150px' }}> {/* Added minWidth for better wrapping */}
               <label htmlFor="firstName">First Name</label>
               <input
                 type="text"
@@ -218,7 +179,7 @@ const RegisterPage = () => {
               />
             </div>
 
-            <div className="form-group" style={{ flex: 1 }}>
+            <div className="form-group" style={{ flex: 1, minWidth: '150px' }}> {/* Added minWidth for better wrapping */}
               <label htmlFor="lastName">Last Name</label>
               <input
                 type="text"
@@ -347,106 +308,8 @@ const RegisterPage = () => {
           </button>
         </form>
 
-        {/* Email Re-verification Button */}
-        {success && success.includes('Email verified') && (
-          <div style={{ 
-            marginTop: '16px',
-            textAlign: 'center'
-          }}>
-            <button
-              type="button"
-              onClick={() => {
-                setSuccess('');
-                setOtpEmail(formData.email);
-                setShowOTPModal(true);
-              }}
-              style={{
-                background: 'transparent',
-                color: '#667eea',
-                border: '1px solid #667eea',
-                padding: '8px 16px',
-                borderRadius: '6px',
-                fontSize: '14px',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-            >
-              Re-verify Email
-            </button>
-          </div>
-        )}
+        {/* ----- ENHANCED VERIFICATION OPTIONS REMOVED ----- */}
 
-        {/* Advanced Verification Options */}
-        <div style={{ 
-          marginTop: '24px', 
-          padding: '20px', 
-          background: '#f0f8ff', 
-          borderRadius: '12px',
-          border: '1px solid #bee3f8'
-        }}>
-          <h3 style={{ 
-            color: '#2b6cb0', 
-            marginBottom: '16px', 
-            fontSize: '16px',
-            textAlign: 'center'
-          }}>
-            🔒 Enhanced Verification Options
-          </h3>
-          <p style={{ 
-            color: '#4a5568', 
-            fontSize: '14px', 
-            textAlign: 'center',
-            marginBottom: '16px'
-          }}>
-            Strengthen your account security with advanced verification methods
-          </p>
-          
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button
-              type="button"
-              onClick={handleDigilockerClick}
-              disabled={loading || verificationSuccess.digilocker}
-              style={{
-                flex: 1,
-                background: verificationSuccess.digilocker 
-                  ? '#48bb78' 
-                  : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                color: 'white',
-                border: 'none',
-                padding: '12px 16px',
-                borderRadius: '8px',
-                fontWeight: '600',
-                cursor: loading || verificationSuccess.digilocker ? 'not-allowed' : 'pointer',
-                fontSize: '14px',
-                transition: 'all 0.2s ease'
-              }}
-            >
-              {verificationSuccess.digilocker ? '✓ Digilocker Verified' : '🏛️ Verify with Digilocker'}
-            </button>
-            
-            <button
-              type="button"
-              onClick={handleFaceClick}
-              disabled={loading || verificationSuccess.face}
-              style={{
-                flex: 1,
-                background: verificationSuccess.face 
-                  ? '#48bb78' 
-                  : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                color: 'white',
-                border: 'none',
-                padding: '12px 16px',
-                borderRadius: '8px',
-                fontWeight: '600',
-                cursor: loading || verificationSuccess.face ? 'not-allowed' : 'pointer',
-                fontSize: '14px',
-                transition: 'all 0.2s ease'
-              }}
-            >
-              {verificationSuccess.face ? '✓ Face Registered' : '👤 Register Face'}
-            </button>
-          </div>
-        </div>
         <div className="auth-link">
           Already have an account? <Link to="/login">Sign In</Link>
         </div>
@@ -471,20 +334,8 @@ const RegisterPage = () => {
         />
       )}
 
-      {showDigilockerModal && (
-        <DigilockerVerification
-          onSuccess={handleDigilockerSuccess}
-          onCancel={handleDigilockerCancel}
-        />
-      )}
+      {/* ----- MODALS FOR DIGILOCKER AND FACE REMOVED ----- */}
 
-      {showFaceModal && (
-        <FaceVerification
-          isRegistration={true}
-          onSuccess={handleFaceSuccess}
-          onCancel={handleFaceCancel}
-        />
-      )}
     </div>
   );
 };

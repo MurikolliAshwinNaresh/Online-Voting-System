@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
+// --- FIX: Corrected the model imports ---
+// We must define these *inside* the function to avoid circular dependency errors,
+// since Vote and Candidate also import User (or might in the future).
+// --- END OF FIX ---
+
 const userSchema = new mongoose.Schema({
   email: {
     type: String,
@@ -17,7 +22,7 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: [true, 'Password is required'],
     minlength: [8, 'Password must be at least 8 characters long'],
-    select: false // Don't include password in queries by default
+    select: false 
   },
   firstName: {
     type: String,
@@ -37,7 +42,7 @@ const userSchema = new mongoose.Schema({
   },
   twoFactorEnabled: {
     type: Boolean,
-    default: true // Enable 2FA by default for voting security
+    default: true
   },
   digilockerVerified: {
     type: Boolean,
@@ -56,6 +61,10 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  votedIn: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Election'
+  }],
   loginAttempts: {
     type: Number,
     default: 0
@@ -72,6 +81,7 @@ const userSchema = new mongoose.Schema({
   userAgent: {
     type: String
   }
+  
 }, {
   timestamps: true
 });
@@ -87,11 +97,9 @@ userSchema.virtual('isLocked').get(function() {
 
 // Pre-save middleware to hash password
 userSchema.pre('save', async function(next) {
-  // Only hash the password if it has been modified (or is new)
   if (!this.isModified('password')) return next();
 
   try {
-    // Hash password with cost of 12
     const saltRounds = parseInt(process.env.BCRYPT_SALT_ROUNDS) || 12;
     this.password = await bcrypt.hash(this.password, saltRounds);
     next();
@@ -111,7 +119,6 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 
 // Method to handle login attempts
 userSchema.methods.incLoginAttempts = async function() {
-  // If we have a previous lock that has expired, restart at 1
   if (this.lockUntil && this.lockUntil < Date.now()) {
     return this.updateOne({
       $unset: { lockUntil: 1 },
@@ -121,7 +128,6 @@ userSchema.methods.incLoginAttempts = async function() {
 
   const updates = { $inc: { loginAttempts: 1 } };
   
-  // Lock account after 5 failed attempts for 2 hours
   if (this.loginAttempts + 1 >= 5 && !this.isLocked) {
     updates.$set = { lockUntil: Date.now() + 2 * 60 * 60 * 1000 }; // 2 hours
   }
@@ -144,5 +150,59 @@ userSchema.methods.toJSON = function() {
   delete userObject.lockUntil;
   return userObject;
 };
+
+// --- FIX: MOVED IMPORTS INSIDE THE FUNCTION ---
+userSchema.statics.deleteUserAndData = async function(userId) {
+  // By requiring the models *inside* the function, we prevent circular dependencies
+  const Vote = require('./Vote');
+  const Candidate = require('./Candidate');
+  const OTP = require('./OTP');
+  const Digilocker = require('./Digilocker');
+  const FaceVerification = require('./FaceVerification');
+  
+  const session = await mongoose.startSession();
+  session.startTransaction();
+  try {
+    const user = await this.findById(userId).session(session);
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    // 1. Find all user's votes
+    const userVotes = await Vote.find({ user: userId }).session(session);
+
+    // 2. For each vote, decrement the corresponding candidate's vote count
+    if (userVotes.length > 0) {
+      for (const vote of userVotes) {
+        await Candidate.updateOne(
+          { _id: vote.candidate },
+          { $inc: { voteCount: -1 } },
+          { session }
+        );
+      }
+    }
+
+    // 3. Delete all associated data from other collections
+    await Vote.deleteMany({ user: userId }).session(session);
+    await OTP.deleteMany({ email: user.email }).session(session);
+    await Digilocker.deleteOne({ user: userId }).session(session);
+    await FaceVerification.deleteOne({ user: userId }).session(session);
+
+    // 4. Finally, delete the user
+    await this.deleteOne({ _id: userId }).session(session);
+
+    // If all steps succeed, commit the transaction
+    await session.commitTransaction();
+    session.endSession();
+    return { success: true, message: 'User and all associated data deleted.' };
+  } catch (error) {
+    // If any step fails, abort the transaction
+    await session.abortTransaction();
+    session.endSession();
+    console.error(`Error deleting user ${userId}:`, error);
+    throw new Error('Failed to delete user and data.');
+  }
+};
+// --- END OF FIX ---
 
 module.exports = mongoose.model('User', userSchema);

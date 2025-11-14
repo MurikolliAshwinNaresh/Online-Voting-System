@@ -1,9 +1,9 @@
 import api from './api';
 
-// Get all active candidates
-export const getCandidates = async () => {
+// Get all active candidates for an election
+export const getCandidates = async (electionId) => {
   try {
-    const response = await api.get('/vote/candidates');
+    const response = await api.get(`/vote/${electionId}/candidates`);
     return response.data;
   } catch (error) {
     throw new Error(error.response?.data?.message || 'Failed to fetch candidates');
@@ -11,9 +11,12 @@ export const getCandidates = async () => {
 };
 
 // Cast a vote for a candidate
-export const castVote = async (candidateId) => {
+export const castVote = async (electionId, candidateId) => {
   try {
-    const response = await api.post('/vote/cast', { candidateId });
+    // --- THIS IS THE CRITICAL LINE ---
+    // It sends BOTH electionId and candidateId
+    const response = await api.post('/vote/cast', { electionId, candidateId });
+    // --- END ---
     return response.data;
   } catch (error) {
     throw new Error(error.response?.data?.message || 'Failed to cast vote');
@@ -21,19 +24,19 @@ export const castVote = async (candidateId) => {
 };
 
 // Get voting results
-export const getResults = async () => {
+export const getResults = async (electionId) => {
   try {
-    const response = await api.get('/vote/results');
+    const response = await api.get(`/vote/${electionId}/results`);
     return response.data;
   } catch (error) {
     throw new Error(error.response?.data?.message || 'Failed to fetch results');
   }
 };
 
-// Get user's voting status
-export const getVotingStatus = async () => {
+// Get user's voting status for an election
+export const getVotingStatus = async (electionId) => {
   try {
-    const response = await api.get('/vote/status');
+    const response = await api.get(`/vote/${electionId}/status`);
     return response.data;
   } catch (error) {
     throw new Error(error.response?.data?.message || 'Failed to fetch voting status');

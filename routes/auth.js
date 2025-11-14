@@ -1,3 +1,4 @@
+// W:\Capstone\project\routes\auth.js
 const express = require('express');
 const {
   register,
@@ -7,7 +8,9 @@ const {
   getProfile,
   logout,
   verifyDigilocker,
-  verifyFace // <-- New function imported
+  registerFace, // <-- RENAMED
+  loginWithFace,   // <-- NEW
+  resetPassword
 } = require('../controllers/authController');
 
 const {
@@ -15,9 +18,11 @@ const {
   loginValidation,
   otpValidation,
   requestOTPValidation,
-  digilockerValidation, // <-- New validation imported
-  faceVerificationValidation, // <-- New validation imported
-  handleValidationErrors
+  digilockerValidation,
+  faceRegisterValidation, // <-- RENAMED
+  faceLoginValidation, 
+  resetPasswordValidation,     // <-- NEW
+  handleValidationErrors  // <-- Make sure this is imported
 } = require('../middleware/validation');
 
 const {
@@ -34,70 +39,72 @@ const router = express.Router();
 router.post('/register', 
   registerLimiter,
   registerValidation,
-  handleValidationErrors,
+  handleValidationErrors, // <-- ADDED BACK
   register
 );
 
 router.post('/login',
   loginLimiter,
   loginValidation,
-  handleValidationErrors,
+  handleValidationErrors, // <-- ADDED BACK
   login
 );
 
 router.post('/request-otp',
   otpLimiter,
   requestOTPValidation,
-  handleValidationErrors,
+  handleValidationErrors, // <-- ADDED BACK
   requestOTP
+);
+
+router.post('/reset-password',
+  otpLimiter, // Re-use otpLimiter
+  resetPasswordValidation,
+  handleValidationErrors,
+  resetPassword
 );
 
 router.post('/verify-otp',
   otpLimiter,
   otpValidation,
-  handleValidationErrors,
+  handleValidationErrors, // <-- ADDED BACK
   verifyOTP
+);
+
+// --- NEW PUBLIC FACE LOGIN ROUTE ---
+router.post('/face/login',
+  otpLimiter, // Re-use otpLimiter for strictness
+  faceLoginValidation,
+  handleValidationErrors, // <-- ADDED BACK
+  loginWithFace 
 );
 
 // Protected routes
 router.get('/profile', auth, getProfile);
 router.post('/logout', auth, logout);
 
-// Advanced verification routes
+// Advanced verification routes (all require auth)
 router.post('/digilocker/verify',
   auth,
   digilockerValidation,
-  handleValidationErrors,
-  verifyDigilocker // <-- New route
+  handleValidationErrors, // <-- ADDED BACK
+  verifyDigilocker
 );
 
-router.post('/face/verify',
+// --- NEW PROTECTED FACE REGISTER ROUTE ---
+router.post('/face/register',
   auth,
-  faceVerificationValidation,
-  handleValidationErrors,
-  verifyFace // <-- New route
+  faceRegisterValidation,
+  handleValidationErrors, // <-- ADDED BACK
+  registerFace
 );
 
-// Health check for auth service
+// Health check (no changes)
 router.get('/health', (req, res) => {
   res.status(200).json({
     status: 'success',
     service: 'Authentication Service',
-    timestamp: new Date().toISOString(),
-    endpoints: {
-      public: [
-        'POST /api/auth/register',
-        'POST /api/auth/login', 
-        'POST /api/auth/request-otp',
-        'POST /api/auth/verify-otp'
-      ],
-      protected: [
-        'GET /api/auth/profile',
-        'POST /api/auth/logout',
-        'POST /api/auth/digilocker/verify',
-        'POST /api/auth/face/verify'
-      ]
-    }
+    timestamp: new Date().toISOString()
   });
 });
 

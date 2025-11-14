@@ -1,9 +1,16 @@
 import api from './api';
 
 // Get admin dashboard statistics
-export const getDashboardStats = async () => {
+export const getDashboardStats = async (electionId) => { // <-- 1. ACCEPT electionId
   try {
-    const response = await api.get('/admin/dashboard/stats');
+    // --- 2. SEND electionId AS A QUERY PARAM ---
+    // If no ID is sent, it will fetch the default (empty) stats
+    const url = electionId 
+      ? `/admin/dashboard/stats?electionId=${electionId}`
+      : '/admin/dashboard/stats';
+      
+    const response = await api.get(url);
+    // --- END OF FIX ---
     return response.data;
   } catch (error) {
     throw new Error(error.response?.data?.message || 'Failed to fetch dashboard stats');

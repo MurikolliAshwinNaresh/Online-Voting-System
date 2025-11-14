@@ -175,13 +175,15 @@ const OTPModal = ({ email, type, onSuccess, onCancel }) => {
             <input
               key={index}
               ref={el => inputRefs.current[index] = el}
-              type="text"
+              type="tel"
+              inputMode="numeric"
               maxLength="1"
               value={digit}
               onChange={(e) => handleInputChange(index, e.target.value)}
               onKeyDown={(e) => handleKeyDown(index, e)}
               className={`otp-input ${digit ? 'filled' : ''}`}
               disabled={loading}
+              autoComplete="one-time-code"
             />
           ))}
         </div>

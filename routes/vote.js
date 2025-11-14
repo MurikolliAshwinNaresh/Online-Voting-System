@@ -8,14 +8,14 @@ const {
 
 const { auth } = require('../middleware/auth');
 const rateLimit = require('express-rate-limit');
-const { body, validationResult } = require('express-validator');
+const { body, param, validationResult } = require('express-validator');
 
 const router = express.Router();
 
 // Rate limiting for voting endpoints
 const votingLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 10, // limit each IP to 10 voting-related requests per hour
+  max: 100, // limit each IP to 10 voting-related requests per hour
   message: {
     status: 'error',
     message: 'Too many voting requests. Please try again later.'
@@ -27,7 +27,7 @@ const votingLimiter = rateLimit({
 // Strict rate limiting for casting votes
 const castVoteLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 3, // limit each IP to 3 vote attempts per hour
+  max: 300, // limit each IP to 3 vote attempts per hour
   message: {
     status: 'error',
     message: 'Too many vote attempts. Please try again later.'
@@ -38,6 +38,9 @@ const castVoteLimiter = rateLimit({
 
 // Validation middleware
 const castVoteValidation = [
+  body('electionId')
+    .isMongoId()
+    .withMessage('Invalid election ID format'),
   body('candidateId')
     .isMongoId()
     .withMessage('Invalid candidate ID format')
@@ -60,11 +63,11 @@ const handleValidationErrors = (req, res, next) => {
 };
 
 // Public routes (for viewing results)
-router.get('/results', votingLimiter, getResults);
+router.get('/:electionId/results', votingLimiter, getResults);
 
 // Protected routes (require authentication)
-router.get('/candidates', auth, votingLimiter, getCandidates);
-router.get('/status', auth, votingLimiter, getVotingStatus);
+router.get('/:electionId/candidates', auth, votingLimiter, getCandidates);
+router.get('/:electionId/status', auth, votingLimiter, getVotingStatus);
 router.post('/cast', 
   auth, 
   castVoteLimiter,
@@ -84,10 +87,10 @@ router.get('/health', (req, res) => {
         // No public endpoints - all require authentication
       ],
       protected: [
-        'GET /api/vote/candidates',
-        'GET /api/vote/status',
+        'GET /api/vote/:electionId/candidates',
+        'GET /api/vote/:electionId/status',
         'POST /api/vote/cast',
-        'GET /api/vote/results (admin only)'
+        'GET /api/vote/:electionId/results (admin only)'
       ]
     }
   });

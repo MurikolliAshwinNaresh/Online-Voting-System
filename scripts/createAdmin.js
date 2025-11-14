@@ -19,7 +19,7 @@ const createAdminUser = async () => {
     
     // Admin user data
     const adminData = {
-      email: 'ashwinmin14@gmail.com',
+      email: 'ashwinmn14@gmail.com',
       password: 'Admin123!',
       firstName: 'Admin',
       lastName: 'User',

@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const candidateSchema = new mongoose.Schema({
+  election: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Election',
+    required: [true, 'Election reference is required']
+  },
   name: {
     type: String,
     required: [true, 'Candidate name is required'],
@@ -37,10 +42,12 @@ const candidateSchema = new mongoose.Schema({
 });
 
 // Index for performance
+candidateSchema.index({ election: 1 });
 candidateSchema.index({ name: 1 });
 candidateSchema.index({ party: 1 });
 candidateSchema.index({ voteCount: -1 });
 candidateSchema.index({ isActive: 1 });
+candidateSchema.index({ election: 1, isActive: 1 });
 
 // Method to increment vote count
 candidateSchema.methods.incrementVoteCount = async function() {
@@ -48,14 +55,19 @@ candidateSchema.methods.incrementVoteCount = async function() {
   return this.save();
 };
 
-// Static method to get active candidates
-candidateSchema.statics.getActiveCandidates = function() {
-  return this.find({ isActive: true }).sort({ name: 1 });
+// Static method to get active candidates for an election
+candidateSchema.statics.getActiveCandidates = function(electionId) {
+  return this.find({ election: electionId, isActive: true }).sort({ name: 1 });
 };
 
-// Static method to get results sorted by vote count
-candidateSchema.statics.getResults = function() {
-  return this.find({ isActive: true }).sort({ voteCount: -1, name: 1 });
+// Static method to get results for an election sorted by vote count
+candidateSchema.statics.getResults = function(electionId) {
+  return this.find({ election: electionId, isActive: true }).sort({ voteCount: -1, name: 1 });
+};
+
+// Static method to get candidates for admin (including inactive)
+candidateSchema.statics.getCandidatesForElection = function(electionId) {
+  return this.find({ election: electionId }).sort({ name: 1 });
 };
 
 module.exports = mongoose.model('Candidate', candidateSchema);

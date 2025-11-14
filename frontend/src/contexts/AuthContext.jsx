@@ -22,16 +22,12 @@ export const AuthProvider = ({ children }) => {
       const savedToken = localStorage.getItem('token');
       if (savedToken) {
         try {
-          // Set the token in the API service
           api.defaults.headers.common['Authorization'] = `Bearer ${savedToken}`;
-          
-          // Verify token by fetching user profile
           const response = await api.get('/auth/profile');
           setUser(response.data.data.user);
           setToken(savedToken);
         } catch (error) {
           console.error('Token verification failed:', error);
-          // Clear invalid token
           localStorage.removeItem('token');
           delete api.defaults.headers.common['Authorization'];
           setToken(null);
@@ -44,12 +40,18 @@ export const AuthProvider = ({ children }) => {
     initializeAuth();
   }, []);
 
+  const setAuthData = (userData, newToken, newRefreshToken) => {
+    localStorage.setItem('token', newToken);
+    api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
+    setToken(newToken);
+    setUser(userData);
+  };
+
   const login = async (email, password) => {
     try {
       const response = await api.post('/auth/login', { email, password });
       
       if (response.data.requiresTwoFactor) {
-        // Return indication that 2FA is required
         return {
           success: true,
           requiresTwoFactor: true,
@@ -59,7 +61,6 @@ export const AuthProvider = ({ children }) => {
       }
       
       if (response.data.requiresVerification) {
-        // Return indication that email verification is required
         return {
           success: true,
           requiresVerification: true,
@@ -68,14 +69,8 @@ export const AuthProvider = ({ children }) => {
         };
       }
       
-      // Direct login without 2FA (shouldn't happen with current backend)
-      const { token: newToken, user: userData } = response.data.data;
-      
-      localStorage.setItem('token', newToken);
-      api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
-      
-      setToken(newToken);
-      setUser(userData);
+      const { token: newToken, user: userData, refreshToken } = response.data.data;
+      setAuthData(userData, newToken, refreshToken); 
       
       return { success: true, user: userData };
     } catch (error) {
@@ -102,17 +97,17 @@ export const AuthProvider = ({ children }) => {
       const response = await api.post('/auth/verify-otp', { email, otp, type });
       
       if (type === 'login' && response.data.data?.token) {
-        // Login OTP verification - set user and token
-        const { token: newToken, user: userData } = response.data.data;
-        
-        localStorage.setItem('token', newToken);
-        api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
-        
-        setToken(newToken);
-        setUser(userData);
-        
+        const { token: newToken, user: userData, refreshToken } = response.data.data;
+        setAuthData(userData, newToken, refreshToken);
         return { success: true, user: userData, message: response.data.message };
       }
+
+      // --- THIS IS THE FIX ---
+      if (type === 'password_reset' && response.data.data?.resetToken) {
+        // Pass the data object containing the resetToken back to the page
+        return { success: true, message: response.data.message, data: response.data.data };
+      }
+      // --- END OF FIX ---
       
       // Registration OTP verification
       return { success: true, message: response.data.message };
@@ -136,7 +131,6 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
-      // Clear local state regardless of API call success
       localStorage.removeItem('token');
       delete api.defaults.headers.common['Authorization'];
       setToken(null);
@@ -147,13 +141,28 @@ export const AuthProvider = ({ children }) => {
   const verifyDigilocker = async (digilockerData) => {
     try {
       const response = await digilockerApi.verifyDigilocker(digilockerData);
-      
-      // Update user state with verification status
       if (user) {
         setUser(prev => ({
           ...prev,
           digilockerVerified: true,
-          isVerified: true // Mark user as verified when Digilocker is verified
+          isVerified: true 
+        }));
+      }
+      return { success: true, message: response.message, data: response.data };
+    } catch (error) {
+      throw new Error(error.message);
+    }
+  };
+
+  const verifyFace = async (faceImage, descriptor) => {
+    try {
+      const response = await digilockerApi.registerFace(faceImage, descriptor);
+      
+      if (user && response.data?.verified) {
+        setUser(prev => ({
+          ...prev,
+          faceVerified: true,
+          isVerified: true 
         }));
       }
       
@@ -163,22 +172,13 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const verifyFace = async (faceImage, isRegistration = false) => {
+  // --- NEW FUNCTION TO BE ADDED ---
+  const resetPassword = async (token, password) => {
     try {
-      const response = await digilockerApi.verifyFace(faceImage, isRegistration);
-      
-      // Update user state with verification status
-      if (user && response.data?.verified) {
-        setUser(prev => ({
-          ...prev,
-          faceVerified: true,
-          isVerified: true // Mark user as verified when face is verified
-        }));
-      }
-      
-      return { success: true, message: response.message, data: response.data };
+      const response = await api.post('/auth/reset-password', { token, password });
+      return { success: true, message: response.data.message };
     } catch (error) {
-      throw new Error(error.message);
+      throw new Error(error.response?.data?.message || 'Password reset failed');
     }
   };
 
@@ -202,7 +202,9 @@ export const AuthProvider = ({ children }) => {
     logout,
     verifyDigilocker,
     verifyFace,
-    getVerificationStatus
+    getVerificationStatus,
+    setAuthData,
+    resetPassword // <-- Make sure this is exported
   };
 
   return (

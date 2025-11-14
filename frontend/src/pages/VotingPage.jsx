@@ -1,9 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import voteApi from '../services/voteApi';
+import electionApi from '../services/electionApi';
 
 const VotingPage = () => {
+  const { electionId } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
+  const [election, setElection] = useState(null);
   const [candidates, setCandidates] = useState([]);
   const [votingStatus, setVotingStatus] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,11 +24,13 @@ const VotingPage = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [candidatesResponse, statusResponse] = await Promise.all([
-        voteApi.getCandidates(),
-        voteApi.getVotingStatus()
+      const [electionResponse, candidatesResponse, statusResponse] = await Promise.all([
+        electionApi.getElection(electionId),
+        voteApi.getCandidates(electionId),
+        voteApi.getVotingStatus(electionId)
       ]);
       
+      setElection(electionResponse.data.election);
       setCandidates(candidatesResponse.data.candidates);
       setVotingStatus(statusResponse.data);
     } catch (err) {
@@ -35,7 +42,7 @@ const VotingPage = () => {
 
   const handleVote = async (candidateId) => {
     if (votingStatus?.hasVoted) {
-      setError('You have already cast your vote');
+      setError('You have already cast your vote in this election');
       return;
     }
 
@@ -44,7 +51,7 @@ const VotingPage = () => {
     setSuccess('');
 
     try {
-      const response = await voteApi.castVote(candidateId);
+      const response = await voteApi.castVote(electionId, candidateId);
       setSuccess(response.message);
       setVotingStatus({ hasVoted: true, vote: response.data.vote });
       
@@ -75,7 +82,7 @@ const VotingPage = () => {
       <div className="dashboard-container">
         <div className="loading-container">
           <div className="loading-spinner"></div>
-          <p>Loading voting information...</p>
+          <p>Loading election information...</p>
         </div>
       </div>
     );
@@ -84,7 +91,14 @@ const VotingPage = () => {
   return (
     <div className="dashboard-container">
       <div className="dashboard-header">
-        <h1 className="dashboard-title">🗳️ Cast Your Vote</h1>
+        <div>
+          <h1 className="dashboard-title">🗳️ Cast Your Vote</h1>
+          {election && (
+            <p style={{ color: '#718096', margin: '4px 0 0 0' }}>
+              {election.title}
+            </p>
+          )}
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           {votingStatus?.hasVoted && (
             <div style={{ 
@@ -98,6 +112,21 @@ const VotingPage = () => {
               ✓ Vote Cast
             </div>
           )}
+          <button 
+            onClick={() => navigate('/elections')}
+            style={{
+              background: '#6b7280',
+              color: 'white',
+              border: 'none',
+              padding: '10px 20px',
+              borderRadius: '8px',
+              fontWeight: '600',
+              cursor: 'pointer',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            ← Back to Elections
+          </button>
           <span style={{ color: '#1a202c', fontWeight: '500' }}>
             Welcome, {user?.firstName}
           </span>
@@ -117,6 +146,33 @@ const VotingPage = () => {
           </div>
         )}
 
+        {/* Election Info */}
+        {election && (
+          <div style={{ 
+            background: '#f0f8ff', 
+            border: '1px solid #bee3f8',
+            borderRadius: '12px',
+            padding: '20px',
+            marginBottom: '24px'
+          }}>
+            <h3 style={{ color: '#2b6cb0', marginBottom: '8px' }}>{election.title}</h3>
+            <p style={{ color: '#4a5568', marginBottom: '12px' }}>{election.description}</p>
+            <div style={{ 
+              display: 'flex',
+              gap: '24px',
+              fontSize: '14px',
+              color: '#718096'
+            }}>
+              <div>
+                <strong>Voting Period:</strong> {new Date(election.startDate).toLocaleDateString()} - {new Date(election.endDate).toLocaleDateString()}
+              </div>
+              <div>
+                <strong>Total Votes:</strong> {election.voteCount || 0}
+              </div>
+            </div>
+          </div>
+        )}
+
         {votingStatus?.hasVoted ? (
           <div style={{ 
             background: '#f0f8ff', 
@@ -129,7 +185,7 @@ const VotingPage = () => {
             <div style={{ fontSize: '48px', marginBottom: '16px' }}>✅</div>
             <h2 style={{ color: '#2b6cb0', marginBottom: '12px' }}>Thank You for Voting!</h2>
             <p style={{ color: '#4a5568', marginBottom: '16px' }}>
-              You have successfully cast your vote for:
+              You have successfully cast your vote in this election for:
             </p>
             <div style={{ 
               background: 'white', 
@@ -154,7 +210,7 @@ const VotingPage = () => {
             <div style={{ marginBottom: '32px', textAlign: 'center' }}>
               <h2 style={{ color: '#1a202c', marginBottom: '8px' }}>Choose Your Candidate</h2>
               <p style={{ color: '#718096' }}>
-                Select a candidate below to cast your vote. You can only vote once.
+                Select a candidate below to cast your vote. You can only vote once per election.
               </p>
             </div>
 
@@ -245,8 +301,8 @@ const VotingPage = () => {
             color: '#718096'
           }}>
             <div style={{ fontSize: '48px', marginBottom: '16px' }}>🗳️</div>
-            <h3 style={{ marginBottom: '8px' }}>No Active Candidates</h3>
-            <p>There are currently no candidates available for voting.</p>
+            <h3 style={{ marginBottom: '8px' }}>No Candidates Available</h3>
+            <p>There are currently no candidates available for voting in this election.</p>
           </div>
         )}
       </div>
